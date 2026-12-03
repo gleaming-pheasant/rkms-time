@@ -1,4 +1,4 @@
-# rkms_time
+# rkms-time
 _You probably shouldn't be here._
 
 Even though steps have been taken to make this as efficient as possible, it is 
