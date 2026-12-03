@@ -43,6 +43,7 @@ enum Precision {
     Second,
 }
 
+/// The full datetime representation.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct RawDateTime {
     // 15 bytes (only max 1 byte of padding), cheap clone!

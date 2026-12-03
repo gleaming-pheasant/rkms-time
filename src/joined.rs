@@ -15,59 +15,81 @@ const JOINED_MAX_OUT_SIZE: usize = MAX_DT_OUT_STR_LEN * 2 + 1;
 /// A wrapper around two [`RawDateTime`]s, for imeplementing `Serialize`/`Deserialize` directly on
 /// the containing DOI date target.
 ///
-/// This does not require references because `RawDateTime`s are composed entirely of primitive types
-/// which implement `Clone` and `Copy`.
+/// Constructors of this struct (`deserialize()`, `new()`) will ensure that the `start_date` is
+/// always set, and if `end_date` is set, it is later than `start_date` (except in the very unlikely
+/// case that an offset on one date but not the other causes a later date to be earlier in UTC, this
+/// is not checked).
 #[derive(Debug)]
 pub struct RkmsJoinedDates {
-    from: RawDateTime,
-    until: Option<RawDateTime>,
+    start_date: RawDateTime,
+    end_date: Option<RawDateTime>,
 }
 
 impl RkmsJoinedDates {
     /// Create a new `RkmsJoinedDates` from the provided `RawDateTime`s.
-    #[must_use]
-    pub fn new(from: RawDateTime, until: Option<RawDateTime>) -> Self {
-        Self { from, until }
+    ///
+    /// # Errors
+    /// Returns an `Error` if the `end_date` is set and is earlier than the `start_date`.
+    #[allow(clippy::missing_panics_doc)] // no panics, see not on `unwrap_used`.
+    pub fn new(start_date: RawDateTime, end_date: Option<RawDateTime>) -> Result<Self, Error> {
+        #[allow(clippy::unwrap_used)] // short circuits, can't get to unwrap if end_date is None
+        if end_date.is_some() && end_date.unwrap() < start_date {
+            return Err(Error::date_ordering());
+        }
+        Ok(Self {
+            start_date,
+            end_date,
+        })
     }
 
-    /// Retrieve the `from` `RawDateTime` from this `RkmsJoinedDates`.
+    /// Retrieve the `start_date` `RawDateTime` from this `RkmsJoinedDates`.
     #[must_use]
-    pub fn from(&self) -> RawDateTime {
-        self.from
+    pub fn start_date(&self) -> RawDateTime {
+        self.start_date
     }
 
-    /// Retrieve the `until` `Option<RawDateTime>` from this `RkmsJoinedDates`.
+    /// Retrieve the `end_date` `Option<RawDateTime>` from this `RkmsJoinedDates`.
     #[must_use]
-    pub fn until(&self) -> Option<RawDateTime> {
-        self.until
+    pub fn end_date(&self) -> Option<RawDateTime> {
+        self.end_date
     }
 
     /// Format this `RkmsJoinedDates` as a string slice. Adds a "/" character to declare the range
-    /// if `until` is set.
-    pub(crate) fn as_joined_rkms_iso8601_buffer(&self) -> WriteBuf<JOINED_MAX_OUT_SIZE> {
+    /// if `end_date` is set.
+    #[must_use]
+    pub fn to_joined_rkms_iso8601_string(self) -> String {
+        let buf = self.to_joined_rkms_iso8601_buffer();
+        buf.as_str().to_string()
+    }
+
+    /// Format this `RkmsJoinedDates` as a string slice. Adds a "/" character to declare the range
+    /// if `end_date` is set.
+    /* Takes a reference to `self` for use in Serialize impl. */
+    #[must_use]
+    pub fn to_joined_rkms_iso8601_buffer(&self) -> WriteBuf<JOINED_MAX_OUT_SIZE> {
         // two DTs plus one slash (85 bytes as standard).
         let mut buf = [0u8; JOINED_MAX_OUT_SIZE];
         let mut len = 0;
 
-        let from_buf = self.from.into_rkms_iso8601_buffer();
-        let from_trimmed = from_buf.trimmed_slice();
-        let from_len = from_trimmed.len();
+        let start_date_buf = self.start_date.into_rkms_iso8601_buffer();
+        let start_date_trimmed = start_date_buf.trimmed_slice();
+        let start_date_len = start_date_trimmed.len();
 
-        buf[..from_len].copy_from_slice(from_trimmed);
+        buf[..start_date_len].copy_from_slice(start_date_trimmed);
 
-        len += from_len;
+        len += start_date_len;
 
-        if let Some(until) = self.until {
+        if let Some(end_date) = self.end_date {
             // Add joining slash
             buf[len] = b'/';
             len += 1;
 
-            let until_buf = until.into_rkms_iso8601_buffer();
-            let until_trimmed = until_buf.trimmed_slice();
-            let until_len = until_trimmed.len();
+            let end_date_buf = end_date.into_rkms_iso8601_buffer();
+            let end_date_trimmed = end_date_buf.trimmed_slice();
+            let end_date_len = end_date_trimmed.len();
 
-            buf[len..len + until_len].copy_from_slice(until_trimmed);
-            len += until_len;
+            buf[len..len + end_date_len].copy_from_slice(end_date_trimmed);
+            len += end_date_len;
         }
 
         WriteBuf::new(buf, len)
@@ -133,7 +155,7 @@ impl Serialize for RkmsJoinedDates {
     where
         S: serde::Serializer,
     {
-        self.as_joined_rkms_iso8601_buffer().serialize(serializer)
+        self.to_joined_rkms_iso8601_buffer().serialize(serializer)
     }
 }
 
@@ -153,8 +175,8 @@ impl TryFrom<&[u8]> for RkmsJoinedDates {
 
         let mut offset = 0;
 
-        // leading slash, so just expecting an until date, or invalid. parse this until date as a
-        // from date, as per our particular way of handling these dates. aggresively reject
+        // leading slash, so just expecting an end_date, or invalid. parse this end_date as a
+        // start_date, as per our particular way of handling these dates. aggresively reject
         // something that might have a subsequent slash, invalid format.
         if value[offset] == b'/' {
             offset += 1;
@@ -162,9 +184,12 @@ impl TryFrom<&[u8]> for RkmsJoinedDates {
                 return Err(Error::InvalidDigit);
             }
 
-            let from = RawDateTime::try_from(&value[offset..])?;
+            let start_date = RawDateTime::try_from(&value[offset..])?;
 
-            return Ok(RkmsJoinedDates { from, until: None });
+            return Ok(RkmsJoinedDates {
+                start_date,
+                end_date: None,
+            });
         }
 
         while offset < len && value[offset] != b'/' {
@@ -172,12 +197,12 @@ impl TryFrom<&[u8]> for RkmsJoinedDates {
         }
 
         let mut joined = RkmsJoinedDates {
-            from: RawDateTime::try_from(&value[..offset])?,
-            until: None,
+            start_date: RawDateTime::try_from(&value[..offset])?,
+            end_date: None,
         };
 
-        // If len, just a `from`, if offset + 1 == len, then means it's a trailling slash, allowed
-        // in this format.
+        // If len, just a `start_date`, if offset + 1 == len, then means it's a trailling slash,
+        // allowed in this format.
         if offset == len || offset + 1 == len {
             return Ok(joined);
         }
@@ -186,7 +211,12 @@ impl TryFrom<&[u8]> for RkmsJoinedDates {
         offset += 1;
 
         // Reading to the end here will return errors if too long or invalid digits encountered.
-        joined.until = Some(RawDateTime::try_from(&value[offset..])?);
+        joined.end_date = Some(RawDateTime::try_from(&value[offset..])?);
+
+        #[allow(clippy::unwrap_used)] // short circuits, can't get to unwrap if end_date is None
+        if joined.end_date.unwrap() < joined.start_date {
+            return Err(Error::date_ordering());
+        }
 
         Ok(joined)
     }
@@ -225,25 +255,25 @@ mod joined_date_tests {
     #[test]
     fn test_valid_rkms_both_joined_bytes_year_month() {
         let date_range = RkmsJoinedDates::try_from("2025-08/2025-09".as_bytes()).unwrap();
-        assert!(date_range.until.is_some());
-        assert_eq!(*date_range.from.year, 2025);
-        assert_eq!(*date_range.from.month, 8);
-        assert_eq!(date_range.from.day, Day::default());
-        assert_eq!(date_range.from.time, RawTime::default());
-        assert_eq!(*date_range.until.unwrap().year, 2025);
-        assert_eq!(*date_range.until.unwrap().month, 9);
-        assert_eq!(date_range.until.unwrap().day, Day::default());
-        assert_eq!(date_range.until.unwrap().time, RawTime::default());
+        assert!(date_range.end_date.is_some());
+        assert_eq!(*date_range.start_date.year, 2025);
+        assert_eq!(*date_range.start_date.month, 8);
+        assert_eq!(date_range.start_date.day, Day::default());
+        assert_eq!(date_range.start_date.time, RawTime::default());
+        assert_eq!(*date_range.end_date.unwrap().year, 2025);
+        assert_eq!(*date_range.end_date.unwrap().month, 9);
+        assert_eq!(date_range.end_date.unwrap().day, Day::default());
+        assert_eq!(date_range.end_date.unwrap().time, RawTime::default());
     }
 
     #[test]
     fn test_valid_rkms_both_joined_bytes_year_only() {
         let date_range = RkmsJoinedDates::try_from("150/0160".as_bytes()).unwrap();
-        assert!(date_range.until.is_some());
-        assert_eq!(*date_range.from.year, 150);
-        assert_eq!(date_range.from.month, Month::default());
-        assert_eq!(*date_range.until.unwrap().year, 160);
-        assert_eq!(date_range.until.unwrap().month, Month::default());
+        assert!(date_range.end_date.is_some());
+        assert_eq!(*date_range.start_date.year, 150);
+        assert_eq!(date_range.start_date.month, Month::default());
+        assert_eq!(*date_range.end_date.unwrap().year, 160);
+        assert_eq!(date_range.end_date.unwrap().month, Month::default());
     }
 
     #[test]
@@ -251,56 +281,59 @@ mod joined_date_tests {
         let date_range =
             RkmsJoinedDates::try_from("2025-01-15 12:59+01/2025-01-15 12:59:45.123+01".as_bytes())
                 .unwrap();
-        assert!(date_range.until.is_some());
-        assert_eq!(*date_range.from.year, 2025);
-        assert_eq!(*date_range.from.month, 1);
-        assert_eq!(*date_range.from.day, 15);
-        assert_eq!(*date_range.from.time.hour, 12);
-        assert_eq!(*date_range.from.time.mins, 59);
-        assert_eq!(date_range.from.time.secs, Second::default());
-        assert_eq!(date_range.from.time.fraction, FractionalSeconds::default());
-        assert_eq!(*date_range.from.time.offset_minutes, 60);
+        assert!(date_range.end_date.is_some());
+        assert_eq!(*date_range.start_date.year, 2025);
+        assert_eq!(*date_range.start_date.month, 1);
+        assert_eq!(*date_range.start_date.day, 15);
+        assert_eq!(*date_range.start_date.time.hour, 12);
+        assert_eq!(*date_range.start_date.time.mins, 59);
+        assert_eq!(date_range.start_date.time.secs, Second::default());
+        assert_eq!(
+            date_range.start_date.time.fraction,
+            FractionalSeconds::default()
+        );
+        assert_eq!(*date_range.start_date.time.offset_minutes, 60);
 
-        assert_eq!(*date_range.until.unwrap().year, 2025);
-        assert_eq!(*date_range.until.unwrap().month, 1);
-        assert_eq!(*date_range.until.unwrap().day, 15);
-        assert_eq!(*date_range.until.unwrap().time.hour, 12);
-        assert_eq!(*date_range.until.unwrap().time.mins, 59);
-        assert_eq!(*date_range.until.unwrap().time.secs, 45);
-        assert_eq!(*date_range.until.unwrap().time.fraction, 123_000_000);
-        assert_eq!(*date_range.until.unwrap().time.offset_minutes, 60);
+        assert_eq!(*date_range.end_date.unwrap().year, 2025);
+        assert_eq!(*date_range.end_date.unwrap().month, 1);
+        assert_eq!(*date_range.end_date.unwrap().day, 15);
+        assert_eq!(*date_range.end_date.unwrap().time.hour, 12);
+        assert_eq!(*date_range.end_date.unwrap().time.mins, 59);
+        assert_eq!(*date_range.end_date.unwrap().time.secs, 45);
+        assert_eq!(*date_range.end_date.unwrap().time.fraction, 123_000_000);
+        assert_eq!(*date_range.end_date.unwrap().time.offset_minutes, 60);
     }
 
     #[test]
     fn test_valid_rkms_single_joined_leading_slash() {
         let date = RkmsJoinedDates::from_str("/1967-08-27").unwrap();
-        assert!(date.until.is_none());
-        assert_eq!(*date.from.year, 1967);
-        assert_eq!(*date.from.month, 8);
-        assert_eq!(*date.from.day, 27);
-        assert_eq!(date.from.time, RawTime::default());
+        assert!(date.end_date.is_none());
+        assert_eq!(*date.start_date.year, 1967);
+        assert_eq!(*date.start_date.month, 8);
+        assert_eq!(*date.start_date.day, 27);
+        assert_eq!(date.start_date.time, RawTime::default());
     }
 
     #[test]
     fn test_valid_rkms_single_joined_trailing_slash() {
         let date = RkmsJoinedDates::from_str("0159-02-01T15:23/").unwrap();
-        assert!(date.until.is_none());
-        assert_eq!(*date.from.year, 159);
-        assert_eq!(*date.from.month, 2);
-        assert_eq!(*date.from.day, 1);
-        assert_eq!(*date.from.time.hour, 15);
-        assert_eq!(*date.from.time.mins, 23);
-        assert_eq!(date.from.time.secs, Second::default());
+        assert!(date.end_date.is_none());
+        assert_eq!(*date.start_date.year, 159);
+        assert_eq!(*date.start_date.month, 2);
+        assert_eq!(*date.start_date.day, 1);
+        assert_eq!(*date.start_date.time.hour, 15);
+        assert_eq!(*date.start_date.time.mins, 23);
+        assert_eq!(date.start_date.time.secs, Second::default());
     }
 
     #[test]
     fn test_valid_rkms_single_joined_single() {
         let date = RkmsJoinedDates::from_str("123456").unwrap();
-        assert!(date.until.is_none());
-        assert_eq!(*date.from.year, 123_456);
-        assert_eq!(date.from.month, Month::default());
-        assert_eq!(date.from.day, Day::default());
-        assert_eq!(date.from.time, RawTime::default());
+        assert!(date.end_date.is_none());
+        assert_eq!(*date.start_date.year, 123_456);
+        assert_eq!(date.start_date.month, Month::default());
+        assert_eq!(date.start_date.day, Day::default());
+        assert_eq!(date.start_date.time, RawTime::default());
     }
 
     // Just to check that invalid date time errors are still coming through. Most of the tests that
@@ -321,5 +354,26 @@ mod joined_date_tests {
     fn test_invalid_rkms_joined_multiple_slash() {
         let date_res = RkmsJoinedDates::from_str("/2026/2027");
         assert_matches!(date_res.unwrap_err(), Error::InvalidDigit);
+    }
+
+    #[test]
+    fn test_invalid_rkms_end_before_start_year_only() {
+        let date_res = RkmsJoinedDates::from_str("2035/2027");
+        assert_matches!(date_res.unwrap_err(), Error::DateOrdering);
+    }
+
+    #[test]
+    fn test_invalid_rkms_end_before_start_full_date() {
+        let date_res = RkmsJoinedDates::from_str("2026-12-03T12:28:15/2026-12-03T12:28:13Z");
+        assert_matches!(date_res.unwrap_err(), Error::DateOrdering);
+    }
+
+    #[test]
+    fn test_valid_rkms_same_date() {
+        // Want this to be okay as it likely represents the range of a whole day (assume going down
+        // to the fractional seconds level is default for input).
+        let date_res =
+            RkmsJoinedDates::from_str("2026-12-03T12:28:15.000/2026-12-03T12:28:15.000Z");
+        assert!(date_res.is_ok());
     }
 }

@@ -41,6 +41,8 @@ pub enum Error {
         min: usize,
         max: usize,
     },
+    /// The end date was earlier than the start date in a joined date range.
+    DateOrdering,
     FractionTooLong,
     /// Attempted to define fractional seconds without defining seconds.
     FractionWithoutSeconds,
@@ -61,6 +63,10 @@ impl Error {
     /// Creates an error for a field with an invalid number of digits.
     pub(crate) fn bad_digit_count(field: Field, min: usize, max: usize) -> Self {
         Self::BadDigitCount { field, min, max }
+    }
+
+    pub(crate) fn date_ordering() -> Self {
+        Self::DateOrdering
     }
 
     /// Creates an error for fractional seconds that contain too many digits.
@@ -103,6 +109,7 @@ impl std::fmt::Display for Error {
                     "invalid {field} digit count, expecting between {min} and {max}"
                 )
             }
+            Error::DateOrdering => write!(f, "end date is earlier than start date"),
             Error::FractionTooLong => {
                 write!(f, "Fractional seconds can be at most 9 digits.")
             }
