@@ -57,7 +57,7 @@ impl RkmsJoinedDates {
     /// Format this `RkmsJoinedDates` as a string slice. Adds a "/" character to declare the range
     /// if `end_date` is set.
     #[must_use]
-    pub fn to_joined_rkms_iso8601_string(self) -> String {
+    pub fn to_joined_rkms_iso8601_string(&self) -> String {
         let buf = self.to_joined_rkms_iso8601_buffer();
         buf.as_str().to_string()
     }
@@ -71,7 +71,7 @@ impl RkmsJoinedDates {
         let mut buf = [0u8; JOINED_MAX_OUT_SIZE];
         let mut len = 0;
 
-        let start_date_buf = self.start_date.into_rkms_iso8601_buffer();
+        let start_date_buf = self.start_date.to_rkms_iso8601_buffer();
         let start_date_trimmed = start_date_buf.trimmed_slice();
         let start_date_len = start_date_trimmed.len();
 
@@ -84,7 +84,7 @@ impl RkmsJoinedDates {
             buf[len] = b'/';
             len += 1;
 
-            let end_date_buf = end_date.into_rkms_iso8601_buffer();
+            let end_date_buf = end_date.to_rkms_iso8601_buffer();
             let end_date_trimmed = end_date_buf.trimmed_slice();
             let end_date_len = end_date_trimmed.len();
 

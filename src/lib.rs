@@ -87,8 +87,8 @@ impl RawDateTime {
     /// postgres will default the remainder).
     #[inline]
     #[must_use]
-    pub fn into_postgres_string(&self) -> String {
-        let buf = self.into_postgres_buffer();
+    pub fn to_postgres_string(&self) -> String {
+        let buf = self.to_postgres_buffer();
         buf.as_str().to_string()
     }
 
@@ -101,7 +101,7 @@ impl RawDateTime {
     validation. */
     #[inline]
     #[must_use]
-    pub fn into_postgres_buffer(self) -> WriteBuf<MAX_DT_OUT_STR_LEN> {
+    pub fn to_postgres_buffer(&self) -> WriteBuf<MAX_DT_OUT_STR_LEN> {
         let mut buf = [0u8; MAX_DT_OUT_STR_LEN];
         let mut cursor = 0usize;
 
@@ -162,8 +162,8 @@ impl RawDateTime {
 
     #[inline]
     #[must_use]
-    pub fn into_rkms_iso8601_string(&self) -> String {
-        let buf = self.into_rkms_iso8601_buffer();
+    pub fn to_rkms_iso8601_string(&self) -> String {
+        let buf = self.to_rkms_iso8601_buffer();
         buf.as_str().to_string()
     }
 
@@ -175,7 +175,7 @@ impl RawDateTime {
     ///
     /// This function matches the inferred precision and returns a shorter string early if required.
     #[must_use]
-    pub fn into_rkms_iso8601_buffer(self) -> WriteBuf<MAX_DT_OUT_STR_LEN> {
+    pub fn to_rkms_iso8601_buffer(&self) -> WriteBuf<MAX_DT_OUT_STR_LEN> {
         let precision = if self.time.secs != Second::default()
             || self.time.fraction != FractionalSeconds::default()
         {
@@ -239,7 +239,7 @@ impl RawDateTime {
             cursor = self.time.fraction.write_to_buf(&mut buf, cursor);
         }
 
-        // Again, offset excluded. See notes in `into_postgres_buffer` for why.
+        // Again, offset excluded. See notes in `to_postgres_buffer` for why.
 
         WriteBuf::new(buf, cursor)
     }
@@ -315,12 +315,12 @@ impl PartialOrd for RawDateTime {
 impl Serialize for RawDateTime {
     /// Defaults to the `rkms_iso8601` buffer format, as it includes fewer fields (therefore, fewer
     /// assumed). Destinations - like postgres - which require at least YYYY-MM-DD most manually
-    /// make use of `into_postgres_buffer()` instead.
+    /// make use of `to_postgres_buffer()` instead.
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: serde::Serializer,
     {
-        let buf = self.into_rkms_iso8601_buffer();
+        let buf = self.to_rkms_iso8601_buffer();
         let s = buf.as_str();
 
         serializer.serialize_str(s)
@@ -601,7 +601,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_postgres_date_only_all_manual() {
         let date = RawDateTime::from_str("2026-08-13").unwrap();
-        let buf = date.into_postgres_buffer();
+        let buf = date.to_postgres_buffer();
 
         assert_eq!(buf.as_str(), "2026-08-13");
     }
@@ -609,7 +609,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_postgres_date_only_with_defaults_and_padding() {
         let date = RawDateTime::try_from("-420".as_bytes()).unwrap();
-        let buf = date.into_postgres_buffer();
+        let buf = date.to_postgres_buffer();
 
         assert_eq!(buf.as_str(), "-0420-01-01");
     }
@@ -617,7 +617,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_postgres_date_hhmm_hour_default() {
         let date = RawDateTime::from_str("2026-08-13T00:15").unwrap();
-        let buf = date.into_postgres_buffer();
+        let buf = date.to_postgres_buffer();
 
         assert_eq!(buf.as_str(), "2026-08-13T00:15");
     }
@@ -625,7 +625,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_postgres_date_hhmmss() {
         let date = RawDateTime::from_str("2026-08-13 00:15:59").unwrap();
-        let buf = date.into_postgres_buffer();
+        let buf = date.to_postgres_buffer();
 
         assert_eq!(buf.as_str(), "2026-08-13T00:15:59");
     }
@@ -633,7 +633,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_postgres_date_hhmmssfff() {
         let date = RawDateTime::from_str("2026-08-13 00:15:59,01234").unwrap();
-        let buf = date.into_postgres_buffer();
+        let buf = date.to_postgres_buffer();
 
         assert_eq!(buf.as_str(), "2026-08-13T00:15:59.01234");
     }
@@ -641,7 +641,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_postgres_date_hhmmssfffffffff() {
         let date = RawDateTime::from_str("2026-08-13 00:15:59,123456789").unwrap();
-        let buf = date.into_postgres_buffer();
+        let buf = date.to_postgres_buffer();
 
         assert_eq!(buf.as_str(), "2026-08-13T00:15:59.123456789");
     }
@@ -649,7 +649,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_postgres_seconds_only_writes_hhmm() {
         let date = RawDateTime::from_str("2026-01-01T00:00:05").unwrap();
-        let buf = date.into_postgres_buffer();
+        let buf = date.to_postgres_buffer();
 
         assert_eq!(buf.as_str(), "2026-01-01T00:00:05");
     }
@@ -657,7 +657,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_postgres_fraction_with_zero_seconds() {
         let date = RawDateTime::from_str("2026-01-01T00:00:00.5").unwrap();
-        let buf = date.into_postgres_buffer();
+        let buf = date.to_postgres_buffer();
 
         assert_eq!(buf.as_str(), "2026-01-01T00:00:00.5");
     }
@@ -665,7 +665,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_rkms_fraction_with_zero_seconds() {
         let date = RawDateTime::from_str("2026-01-01T00:00:00.5").unwrap();
-        let buf = date.into_rkms_iso8601_buffer();
+        let buf = date.to_rkms_iso8601_buffer();
 
         assert_eq!(buf.as_str(), "2026-01-01T00:00:00.5");
     }
@@ -673,7 +673,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_postgres_the_year_zero() {
         let date = RawDateTime::from_str("0").unwrap();
-        let buf = date.into_postgres_buffer();
+        let buf = date.to_postgres_buffer();
 
         assert_eq!(buf.as_str(), "0000-01-01");
     }
@@ -689,7 +689,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_rkms_year_only_negative() {
         let date = RawDateTime::from_str("-2069").unwrap();
-        let buf = date.into_rkms_iso8601_buffer();
+        let buf = date.to_rkms_iso8601_buffer();
 
         assert_eq!(buf.as_str(), "-2069");
     }
@@ -697,7 +697,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_rkms_year_only_with_padding() {
         let date = RawDateTime::try_from("420".as_bytes()).unwrap();
-        let buf = date.into_rkms_iso8601_buffer();
+        let buf = date.to_rkms_iso8601_buffer();
 
         assert_eq!(buf.as_str(), "0420");
     }
@@ -705,7 +705,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_rkms_date_hhmm_default_to_minute() {
         let date = RawDateTime::from_str("2009-01-01T00:15").unwrap();
-        let buf = date.into_rkms_iso8601_buffer();
+        let buf = date.to_rkms_iso8601_buffer();
 
         assert_eq!(buf.as_str(), "2009-01-01T00:15");
     }
@@ -713,7 +713,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_rkms_date_hhmmss() {
         let date = RawDateTime::try_from("-0059-05-19 12:12:12".as_bytes()).unwrap();
-        let buf = date.into_rkms_iso8601_buffer();
+        let buf = date.to_rkms_iso8601_buffer();
 
         assert_eq!(buf.as_str(), "-0059-05-19T12:12:12");
     }
@@ -721,7 +721,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_rkms_date_hhmmssfff() {
         let date = RawDateTime::from_str("2026-08-13 00:15:59,123").unwrap();
-        let buf = date.into_rkms_iso8601_buffer();
+        let buf = date.to_rkms_iso8601_buffer();
 
         assert_eq!(buf.as_str(), "2026-08-13T00:15:59.123");
     }
@@ -729,7 +729,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_rkms_date_hhmmssfffffffff() {
         let date = RawDateTime::from_str("2026-08-13 00:15:59,001234567").unwrap();
-        let buf = date.into_rkms_iso8601_buffer();
+        let buf = date.to_rkms_iso8601_buffer();
 
         assert_eq!(buf.as_str(), "2026-08-13T00:15:59.001234567");
     }
@@ -737,7 +737,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_rkms_the_year_zero() {
         let date = RawDateTime::from_str("0").unwrap();
-        let buf = date.into_rkms_iso8601_buffer();
+        let buf = date.to_rkms_iso8601_buffer();
 
         assert_eq!(buf.as_str(), "0000");
     }
@@ -745,7 +745,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_rkms_the_year_month_only_random_year_size() {
         let date = RawDateTime::try_from("-040-12".as_bytes()).unwrap();
-        let buf = date.into_rkms_iso8601_buffer();
+        let buf = date.to_rkms_iso8601_buffer();
 
         assert_eq!(buf.as_str(), "-0040-12");
     }
@@ -753,7 +753,7 @@ mod raw_datetime_tests {
     #[test]
     fn test_write_rkms_the_year_month_day_only() {
         let date = RawDateTime::from_str("00-01-15").unwrap();
-        let buf = date.into_rkms_iso8601_buffer();
+        let buf = date.to_rkms_iso8601_buffer();
 
         assert_eq!(buf.as_str(), "0000-01-15");
     }
