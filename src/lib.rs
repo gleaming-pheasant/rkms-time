@@ -295,6 +295,23 @@ impl<'de> Deserialize<'de> for RawDateTime {
     }
 }
 
+#[cfg(feature = "oracle")]
+impl From<RawDateTime> for oracle::sql_type::Timestamp {
+    #[allow(clippy::unwrap_used)] // guaranteed to be within Timestamp ranges by build methods.
+    fn from(value: RawDateTime) -> Self {
+        oracle::sql_type::Timestamp::new(
+            i32::from(value.year),
+            u8::from(value.month).into(),
+            u8::from(value.day).into(),
+            u8::from(value.time.hour).into(),
+            u8::from(value.time.mins).into(),
+            u8::from(value.time.secs).into(),
+            value.time.fraction.nanos(),
+        )
+        .unwrap()
+    }
+}
+
 impl Ord for RawDateTime {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         self.year

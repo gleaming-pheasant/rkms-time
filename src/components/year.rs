@@ -48,6 +48,12 @@ impl Deref for Year {
     }
 }
 
+impl From<Year> for i32 {
+    fn from(value: Year) -> Self {
+        value.0
+    }
+}
+
 impl TryFrom<&[u8]> for Year {
     type Error = Error;
 

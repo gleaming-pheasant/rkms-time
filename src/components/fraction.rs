@@ -23,6 +23,11 @@ impl FractionalSeconds {
         buf[offset..offset + end].copy_from_slice(&digits[..end]);
         offset + end
     }
+
+    // Already nanos, values are scaled to 9 digits.
+    pub fn nanos(&self) -> u32 {
+        self.0
+    }
 }
 
 impl Deref for FractionalSeconds {

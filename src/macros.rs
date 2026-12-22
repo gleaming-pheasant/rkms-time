@@ -56,6 +56,12 @@ macro_rules! two_digit_parser {
             }
         }
 
+        impl From<$structname> for u8 {
+            fn from(value: $structname) -> Self {
+                value.0
+            }
+        }
+
         impl TryFrom<&[u8]> for $structname {
             type Error = crate::errors::Error;
 
