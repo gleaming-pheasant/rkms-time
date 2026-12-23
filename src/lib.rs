@@ -297,7 +297,8 @@ impl<'de> Deserialize<'de> for RawDateTime {
 
 #[cfg(feature = "oracle")]
 impl From<RawDateTime> for oracle::sql_type::Timestamp {
-    #[allow(clippy::unwrap_used)] // guaranteed to be within Timestamp ranges by build methods.
+    // guaranteed to be within Timestamp ranges by build methods. Max number of digits is 9.
+    #[allow(clippy::unwrap_used)]
     fn from(value: RawDateTime) -> Self {
         oracle::sql_type::Timestamp::new(
             i32::from(value.year),

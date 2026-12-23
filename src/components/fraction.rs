@@ -25,6 +25,7 @@ impl FractionalSeconds {
     }
 
     // Already nanos, values are scaled to 9 digits.
+    #[must_use]
     pub fn nanos(&self) -> u32 {
         self.0
     }
