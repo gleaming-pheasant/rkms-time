@@ -21,10 +21,10 @@ impl Year {
             offset += 1;
         }
 
-        let mut year_buf = itoa::Buffer::new();
+        let mut year_buf = core::fmt::NumBuffer::new();
         // Not guaranteed, but implicitly safe here: abs() could panic on i32::MIN, but our
         // constructor methods accepting at most 9-digits prevents this value from being reached.
-        let year_bytes = year_buf.format(self.abs()).as_bytes();
+        let year_bytes = self.abs().format_into(&mut year_buf).as_bytes();
         let year_len = year_bytes.len();
 
         let pad_len = YEAR_MIN_LEN.saturating_sub(year_len);

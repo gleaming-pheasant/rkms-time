@@ -46,11 +46,7 @@ impl TryFrom<u32> for Nanoseconds {
     /// If the provided value is `> 999_999_999`.
     fn try_from(value: u32) -> Result<Self, Self::Error> {
         if value > 999_999_999 {
-            return Err(Error::invalid_field_value(
-                Field::Fraction,
-                0,
-                999_999_999,
-            ));
+            return Err(Error::invalid_field_value(Field::Fraction, 0, 999_999_999));
         }
 
         Ok(Self(value))

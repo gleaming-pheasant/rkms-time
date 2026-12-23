@@ -14,3 +14,12 @@ This crate has been developed for the sole purpose of working with `W3CDTF` and
 `chrono`, no other known crate was capable of seamlessly parsing dates partially 
 (i.e. from just a year, to a full timestamp with offset). Under the hood, that's 
 all this really does, validates and efficiently formats these dates and ranges.
+
+## Features
+This crate has zero dependencies for regular usage. Two dependencies can be 
+implemented with features:
+
+| feature | activates | for |
+|---|---|---|
+| `oracle` | [`oracle`](https://crates.io/crates/oracle) | For reading to an writing from `oracle::sql_types::Timestamp` for `RawDateTime`. |
+| `serde` | [`serde`](https://crates.io/crates/serde) | For serializing types to a common ISO-8601 format (with default values if only a year is set), and deserializing from a range of possible inputs.  |

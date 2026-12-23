@@ -26,8 +26,8 @@ macro_rules! two_digit_parser {
                 buf: &mut [u8; N],
                 mut offset: usize,
             ) -> usize {
-                let mut num_buf = itoa::Buffer::new();
-                let bytes = num_buf.format(**self).as_bytes();
+                let mut num_buf = core::fmt::NumBuffer::<u8>::new();
+                let bytes = self.0.format_into(&mut num_buf).as_bytes();
                 let len = bytes.len();
 
                 let pad_len = 2usize.saturating_sub(len);

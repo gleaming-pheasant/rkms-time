@@ -14,9 +14,7 @@ mod errors;
 mod joined;
 mod write_buf;
 
-pub use components::{
-    Day, Nanoseconds, Hour, Minute, Month, OffsetMinutes, RawTime, Second, Year,
-};
+pub use components::{Day, Hour, Minute, Month, Nanoseconds, OffsetMinutes, RawTime, Second, Year};
 pub use errors::Error;
 use errors::Field; // private, for representation only
 pub use joined::RkmsJoinedDates;
@@ -54,13 +52,22 @@ pub struct RawDateTime {
 
 impl RawDateTime {
     /// Create a new `RawDateTime` from its parts.
-    /// 
+    ///
     /// # Errors
-    /// If any of the provided values are out of range (e.g. month > 12, day > 31, hour > 23, etc.). 
-    /// This includes validation of days within months (e.g. 02-30 returns an error, 02-29 returns 
+    /// If any of the provided values are out of range (e.g. month > 12, day > 31, hour > 23, etc.).
+    /// This includes validation of days within months (e.g. 02-30 returns an error, 02-29 returns
     /// an error unless the year is a leap year).
     #[allow(clippy::too_many_arguments)] // what else you gonna do, make a builder?!
-    pub fn new(year: i32, month: u8, day: u8, hour: u8, mins: u8, secs: u8, nanoseconds: u32, offset_minutes: i16) -> Result<Self, Error> {
+    pub fn new(
+        year: i32,
+        month: u8,
+        day: u8,
+        hour: u8,
+        mins: u8,
+        secs: u8,
+        nanoseconds: u32,
+        offset_minutes: i16,
+    ) -> Result<Self, Error> {
         let dt = Self {
             year: year.into(),
             month: month.try_into()?,
@@ -70,7 +77,7 @@ impl RawDateTime {
                 mins: mins.try_into()?,
                 secs: secs.try_into()?,
                 nanos: nanoseconds.try_into()?,
-                offset_minutes: offset_minutes.try_into()?
+                offset_minutes: offset_minutes.try_into()?,
             },
         };
 
@@ -146,8 +153,8 @@ impl RawDateTime {
 
         // A non-default fraction implies seconds were set (e.g. "00:00:00.5"), even if whole
         // seconds are zero.
-        let has_secs = self.time.secs != Second::default()
-            || self.time.nanos != Nanoseconds::default();
+        let has_secs =
+            self.time.secs != Second::default() || self.time.nanos != Nanoseconds::default();
 
         // hh:mm must always be written if any time part is set, otherwise a seconds-only time
         // (e.g. "00:00:05") would be written as an invalid "YYYY-MM-DD:05".
@@ -203,19 +210,18 @@ impl RawDateTime {
     /// This function matches the inferred precision and returns a shorter string early if required.
     #[must_use]
     pub fn to_rkms_iso8601_buffer(&self) -> WriteBuf<MAX_DT_OUT_STR_LEN> {
-        let precision = if self.time.secs != Second::default()
-            || self.time.nanos != Nanoseconds::default()
-        {
-            Precision::Second
-        } else if self.time.hour != Hour::default() || self.time.mins != Minute::default() {
-            Precision::Time
-        } else if self.day != Day::default() {
-            Precision::Day
-        } else if self.month != Month::default() {
-            Precision::Month
-        } else {
-            Precision::Year
-        };
+        let precision =
+            if self.time.secs != Second::default() || self.time.nanos != Nanoseconds::default() {
+                Precision::Second
+            } else if self.time.hour != Hour::default() || self.time.mins != Minute::default() {
+                Precision::Time
+            } else if self.day != Day::default() {
+                Precision::Day
+            } else if self.month != Month::default() {
+                Precision::Month
+            } else {
+                Precision::Year
+            };
 
         let mut buf = [0u8; MAX_DT_OUT_STR_LEN];
         let mut cursor = 0usize;
@@ -336,8 +342,8 @@ impl TryFrom<oracle::sql_type::Timestamp> for RawDateTime {
                 mins: value.minute().try_into()?,
                 secs: value.second().try_into()?,
                 nanos: value.nanosecond().try_into()?,
-                offset_minutes: 0.try_into()?
-            }
+                offset_minutes: 0.try_into()?,
+            },
         })
     }
 }
@@ -355,8 +361,9 @@ impl TryFrom<RawDateTime> for oracle::sql_type::Timestamp {
             u8::from(value.time.mins).into(),
             u8::from(value.time.secs).into(),
             value.time.nanos.into(),
-        // can be the only possible error returned, all other fields within oracle ranges.
-        ).map_err(|_| Error::OracleYearOutOfRange)
+            // can be the only possible error returned, all other fields within oracle ranges.
+        )
+        .map_err(|_| Error::OracleYearOutOfRange)
     }
 }
 

@@ -2,7 +2,7 @@ use std::str::FromStr;
 
 use crate::errors::{Error, Field};
 
-use super::{Nanoseconds, Hour, Minute, OffsetMinutes, Second};
+use super::{Hour, Minute, Nanoseconds, OffsetMinutes, Second};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct RawTime {
@@ -10,7 +10,7 @@ pub struct RawTime {
     pub(crate) hour: Hour,                    // 1 byte
     pub(crate) mins: Minute,                  // 1 byte
     pub(crate) secs: Second,                  // 1 byte
-    pub(crate) nanos: Nanoseconds,   // 4 bytes
+    pub(crate) nanos: Nanoseconds,            // 4 bytes
     pub(crate) offset_minutes: OffsetMinutes, // 2 bytes
 }
 

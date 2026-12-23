@@ -124,7 +124,9 @@ impl std::fmt::Display for Error {
             }
             Error::NotADate => write!(f, "could be parsed, but is not a valid date"),
             #[cfg(feature = "oracle")]
-            Error::OracleYearOutOfRange => f.write_str("year is out of range for Oracle, expecting between -4713 to 9999"),
+            Error::OracleYearOutOfRange => {
+                f.write_str("year is out of range for Oracle, expecting between -4713 to 9999")
+            }
             Error::YearTooLong => write!(f, "years can be at most 9 digits."),
         }
     }

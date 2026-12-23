@@ -146,7 +146,6 @@ dependencies = [
 name = "rkms-time"
 version = "0.1.0"
 dependencies = [
- "itoa",
  "oracle",
  "serde",
  "serde_json",

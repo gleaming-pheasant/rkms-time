@@ -245,8 +245,8 @@ mod joined_date_tests {
     use std::assert_matches;
 
     use crate::Day;
-    use crate::Nanoseconds;
     use crate::Month;
+    use crate::Nanoseconds;
     use crate::RawTime;
     use crate::Second;
 
@@ -288,10 +288,7 @@ mod joined_date_tests {
         assert_eq!(*date_range.start_date.time.hour, 12);
         assert_eq!(*date_range.start_date.time.mins, 59);
         assert_eq!(date_range.start_date.time.secs, Second::default());
-        assert_eq!(
-            date_range.start_date.time.nanos,
-            Nanoseconds::default()
-        );
+        assert_eq!(date_range.start_date.time.nanos, Nanoseconds::default());
         assert_eq!(*date_range.start_date.time.offset_minutes, 60);
 
         assert_eq!(*date_range.end_date.unwrap().year, 2025);
