@@ -1,6 +1,6 @@
 //! Component parts of a datetime.
 mod day;
-mod fraction;
+mod nanosecond;
 mod hour;
 mod minute;
 mod month;
@@ -10,7 +10,7 @@ mod time;
 mod year;
 
 pub use day::Day;
-pub use fraction::FractionalSeconds;
+pub use nanosecond::Nanoseconds;
 pub use hour::Hour;
 pub use minute::Minute;
 pub use month::Month;

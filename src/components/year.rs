@@ -48,6 +48,12 @@ impl Deref for Year {
     }
 }
 
+impl From<i32> for Year {
+    fn from(value: i32) -> Self {
+        Self(value)
+    }
+}
+
 impl From<Year> for i32 {
     fn from(value: Year) -> Self {
         value.0

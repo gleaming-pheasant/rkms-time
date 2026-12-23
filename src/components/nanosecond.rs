@@ -5,10 +5,10 @@ use std::str::FromStr;
 use crate::errors::{Error, Field};
 
 #[derive(Debug, Default, Clone, Copy, Ord, PartialEq, PartialOrd, Eq)]
-pub struct FractionalSeconds(u32);
+pub struct Nanoseconds(u32);
 
-impl FractionalSeconds {
-    /// Write this `FractionalSeconds` to the provided datetime buffer, from the provided offset.
+impl Nanoseconds {
+    /// Write this `Nanoseconds` to the provided datetime buffer, from the provided offset.
     /// Returns the updated offset.
     /* Warning, do not call this with a zero value. */
     pub(crate) fn write_to_buf<const N: usize>(self, buf: &mut [u8; N], offset: usize) -> usize {
@@ -23,15 +23,9 @@ impl FractionalSeconds {
         buf[offset..offset + end].copy_from_slice(&digits[..end]);
         offset + end
     }
-
-    // Already nanos, values are scaled to 9 digits.
-    #[must_use]
-    pub fn nanos(&self) -> u32 {
-        self.0
-    }
 }
 
-impl Deref for FractionalSeconds {
+impl Deref for Nanoseconds {
     type Target = u32;
 
     fn deref(&self) -> &Self::Target {
@@ -39,7 +33,31 @@ impl Deref for FractionalSeconds {
     }
 }
 
-impl TryFrom<&[u8]> for FractionalSeconds {
+impl From<Nanoseconds> for u32 {
+    fn from(value: Nanoseconds) -> Self {
+        value.0
+    }
+}
+
+impl TryFrom<u32> for Nanoseconds {
+    type Error = Error;
+
+    /// # Errors
+    /// If the provided value is `> 999_999_999`.
+    fn try_from(value: u32) -> Result<Self, Self::Error> {
+        if value > 999_999_999 {
+            return Err(Error::invalid_field_value(
+                Field::Fraction,
+                0,
+                999_999_999,
+            ));
+        }
+
+        Ok(Self(value))
+    }
+}
+
+impl TryFrom<&[u8]> for Nanoseconds {
     type Error = Error;
 
     /// This assumes that the caller has already stripped everything except the raw digits to be
@@ -80,7 +98,7 @@ impl TryFrom<&[u8]> for FractionalSeconds {
     }
 }
 
-impl<const N: usize> TryFrom<&[u8; N]> for FractionalSeconds {
+impl<const N: usize> TryFrom<&[u8; N]> for Nanoseconds {
     type Error = Error;
 
     #[inline]
@@ -89,7 +107,7 @@ impl<const N: usize> TryFrom<&[u8; N]> for FractionalSeconds {
     }
 }
 
-impl<const N: usize> TryFrom<[u8; N]> for FractionalSeconds {
+impl<const N: usize> TryFrom<[u8; N]> for Nanoseconds {
     type Error = Error;
 
     #[inline]
@@ -98,7 +116,7 @@ impl<const N: usize> TryFrom<[u8; N]> for FractionalSeconds {
     }
 }
 
-impl FromStr for FractionalSeconds {
+impl FromStr for Nanoseconds {
     type Err = Error;
 
     #[inline]
@@ -118,25 +136,25 @@ mod fraction_tests {
 
     #[test]
     fn test_valid_fraction_single_digit() {
-        let fract = FractionalSeconds::try_from("6".as_bytes()).unwrap();
+        let fract = Nanoseconds::try_from("6".as_bytes()).unwrap();
         assert_eq!(fract.0, 600_000_000);
     }
 
     #[test]
     fn test_valid_fraction_multi_digit() {
-        let fract = FractionalSeconds::from_str("000234").unwrap();
+        let fract = Nanoseconds::from_str("000234").unwrap();
         assert_eq!(fract.0, 234_000);
     }
 
     #[test]
     fn test_invalid_fraction_too_long() {
-        let fract_res = FractionalSeconds::try_from("12345678910".as_bytes());
+        let fract_res = Nanoseconds::try_from("12345678910".as_bytes());
         assert_matches!(fract_res.unwrap_err(), Error::FractionTooLong);
     }
 
     #[test]
     fn test_invalid_fraction_empty() {
-        let fract_res = FractionalSeconds::from_str("");
+        let fract_res = Nanoseconds::from_str("");
         assert_matches!(
             fract_res.unwrap_err(),
             Error::BadDigitCount {
@@ -149,7 +167,7 @@ mod fraction_tests {
 
     #[test]
     fn test_invalid_fraction_bad_digit() {
-        let fract_res = FractionalSeconds::try_from(b"5secs"); // "5secs"
+        let fract_res = Nanoseconds::try_from(b"5secs"); // "5secs"
         assert_matches!(fract_res.unwrap_err(), Error::InvalidDigit);
     }
 }

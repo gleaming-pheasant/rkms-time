@@ -15,7 +15,7 @@ mod joined;
 mod write_buf;
 
 pub use components::{
-    Day, FractionalSeconds, Hour, Minute, Month, OffsetMinutes, RawTime, Second, Year,
+    Day, Nanoseconds, Hour, Minute, Month, OffsetMinutes, RawTime, Second, Year,
 };
 pub use errors::Error;
 use errors::Field; // private, for representation only
@@ -46,7 +46,6 @@ enum Precision {
 /// The full datetime representation.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct RawDateTime {
-    // 15 bytes (only max 1 byte of padding), cheap clone!
     year: Year,    // 4 bytes
     month: Month,  // 1 byte
     day: Day,      // 1 byte
@@ -54,6 +53,34 @@ pub struct RawDateTime {
 }
 
 impl RawDateTime {
+    /// Create a new `RawDateTime` from its parts.
+    /// 
+    /// # Errors
+    /// If any of the provided values are out of range (e.g. month > 12, day > 31, hour > 23, etc.). 
+    /// This includes validation of days within months (e.g. 02-30 returns an error, 02-29 returns 
+    /// an error unless the year is a leap year).
+    #[allow(clippy::too_many_arguments)] // what else you gonna do, make a builder?!
+    pub fn new(year: i32, month: u8, day: u8, hour: u8, mins: u8, secs: u8, nanoseconds: u32, offset_minutes: i16) -> Result<Self, Error> {
+        let dt = Self {
+            year: year.into(),
+            month: month.try_into()?,
+            day: day.try_into()?,
+            time: RawTime {
+                hour: hour.try_into()?,
+                mins: mins.try_into()?,
+                secs: secs.try_into()?,
+                nanos: nanoseconds.try_into()?,
+                offset_minutes: offset_minutes.try_into()?
+            },
+        };
+
+        if !dt.is_valid() {
+            return Err(Error::not_a_date());
+        }
+
+        Ok(dt)
+    }
+
     /// This function returns `true` if a date is a valid date.
     ///
     /// It validates by month and leap-year.
@@ -120,7 +147,7 @@ impl RawDateTime {
         // A non-default fraction implies seconds were set (e.g. "00:00:00.5"), even if whole
         // seconds are zero.
         let has_secs = self.time.secs != Second::default()
-            || self.time.fraction != FractionalSeconds::default();
+            || self.time.nanos != Nanoseconds::default();
 
         // hh:mm must always be written if any time part is set, otherwise a seconds-only time
         // (e.g. "00:00:05") would be written as an invalid "YYYY-MM-DD:05".
@@ -142,11 +169,11 @@ impl RawDateTime {
 
                 cursor = self.time.secs.write_to_buf(&mut buf, cursor);
 
-                if self.time.fraction != FractionalSeconds::default() {
+                if self.time.nanos != Nanoseconds::default() {
                     buf[cursor] = b'.';
                     cursor += 1;
 
-                    cursor = self.time.fraction.write_to_buf(&mut buf, cursor);
+                    cursor = self.time.nanos.write_to_buf(&mut buf, cursor);
                 }
             }
         }
@@ -177,7 +204,7 @@ impl RawDateTime {
     #[must_use]
     pub fn to_rkms_iso8601_buffer(&self) -> WriteBuf<MAX_DT_OUT_STR_LEN> {
         let precision = if self.time.secs != Second::default()
-            || self.time.fraction != FractionalSeconds::default()
+            || self.time.nanos != Nanoseconds::default()
         {
             Precision::Second
         } else if self.time.hour != Hour::default() || self.time.mins != Minute::default() {
@@ -233,10 +260,10 @@ impl RawDateTime {
 
         // Second is last precision (reached if either whole or fractional seconds are set), so add
         // fractional seconds if they're not default, then return.
-        if self.time.fraction != FractionalSeconds::default() {
+        if self.time.nanos != Nanoseconds::default() {
             buf[cursor] = b'.';
             cursor += 1;
-            cursor = self.time.fraction.write_to_buf(&mut buf, cursor);
+            cursor = self.time.nanos.write_to_buf(&mut buf, cursor);
         }
 
         // Again, offset excluded. See notes in `to_postgres_buffer` for why.
@@ -296,10 +323,30 @@ impl<'de> Deserialize<'de> for RawDateTime {
 }
 
 #[cfg(feature = "oracle")]
-impl From<RawDateTime> for oracle::sql_type::Timestamp {
-    // guaranteed to be within Timestamp ranges by build methods. Max number of digits is 9.
-    #[allow(clippy::unwrap_used)]
-    fn from(value: RawDateTime) -> Self {
+impl TryFrom<oracle::sql_type::Timestamp> for RawDateTime {
+    type Error = Error;
+
+    fn try_from(value: oracle::sql_type::Timestamp) -> Result<Self, Self::Error> {
+        Ok(Self {
+            year: value.year().into(),
+            month: value.month().try_into()?,
+            day: value.day().try_into()?,
+            time: RawTime {
+                hour: value.hour().try_into()?,
+                mins: value.minute().try_into()?,
+                secs: value.second().try_into()?,
+                nanos: value.nanosecond().try_into()?,
+                offset_minutes: 0.try_into()?
+            }
+        })
+    }
+}
+
+#[cfg(feature = "oracle")]
+impl TryFrom<RawDateTime> for oracle::sql_type::Timestamp {
+    type Error = Error;
+
+    fn try_from(value: RawDateTime) -> Result<Self, Self::Error> {
         oracle::sql_type::Timestamp::new(
             i32::from(value.year),
             u8::from(value.month).into(),
@@ -307,9 +354,9 @@ impl From<RawDateTime> for oracle::sql_type::Timestamp {
             u8::from(value.time.hour).into(),
             u8::from(value.time.mins).into(),
             u8::from(value.time.secs).into(),
-            value.time.fraction.nanos(),
-        )
-        .unwrap()
+            value.time.nanos.into(),
+        // can be the only possible error returned, all other fields within oracle ranges.
+        ).map_err(|_| Error::OracleYearOutOfRange)
     }
 }
 

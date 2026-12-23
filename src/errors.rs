@@ -52,10 +52,12 @@ pub enum Error {
     /// A field value was outside of the valid range for that field, e.g. a day of 32.
     InvalidFieldValue {
         field: Field,
-        min: usize,
-        max: usize,
+        min: isize,
+        max: isize,
     },
     NotADate,
+    #[cfg(feature = "oracle")]
+    OracleYearOutOfRange,
     YearTooLong,
 }
 
@@ -85,7 +87,7 @@ impl Error {
     }
 
     /// Creates an error for a field value outside its valid range.
-    pub(crate) fn invalid_field_value(field: Field, min: usize, max: usize) -> Self {
+    pub(crate) fn invalid_field_value(field: Field, min: isize, max: isize) -> Self {
         Self::InvalidFieldValue { field, min, max }
     }
 
@@ -121,6 +123,8 @@ impl std::fmt::Display for Error {
                 write!(f, "{field} can only be between {min} and {max}")
             }
             Error::NotADate => write!(f, "could be parsed, but is not a valid date"),
+            #[cfg(feature = "oracle")]
+            Error::OracleYearOutOfRange => f.write_str("year is out of range for Oracle, expecting between -4713 to 9999"),
             Error::YearTooLong => write!(f, "years can be at most 9 digits."),
         }
     }

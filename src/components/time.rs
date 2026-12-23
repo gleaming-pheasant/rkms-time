@@ -2,7 +2,7 @@ use std::str::FromStr;
 
 use crate::errors::{Error, Field};
 
-use super::{FractionalSeconds, Hour, Minute, OffsetMinutes, Second};
+use super::{Nanoseconds, Hour, Minute, OffsetMinutes, Second};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct RawTime {
@@ -10,7 +10,7 @@ pub struct RawTime {
     pub(crate) hour: Hour,                    // 1 byte
     pub(crate) mins: Minute,                  // 1 byte
     pub(crate) secs: Second,                  // 1 byte
-    pub(crate) fraction: FractionalSeconds,   // 4 bytes
+    pub(crate) nanos: Nanoseconds,   // 4 bytes
     pub(crate) offset_minutes: OffsetMinutes, // 2 bytes
 }
 
@@ -27,8 +27,8 @@ impl RawTime {
         self.secs = secs;
     }
 
-    pub(crate) fn set_fraction(&mut self, fraction: FractionalSeconds) {
-        self.fraction = fraction;
+    pub(crate) fn set_nanos(&mut self, nanos: Nanoseconds) {
+        self.nanos = nanos;
     }
 
     pub(crate) fn set_offset_minutes(&mut self, offset_minutes: OffsetMinutes) {
@@ -42,7 +42,7 @@ impl Ord for RawTime {
             .cmp(&other.hour)
             .then(self.mins.cmp(&other.mins))
             .then(self.secs.cmp(&other.secs))
-            .then(self.fraction.cmp(&other.fraction))
+            .then(self.nanos.cmp(&other.nanos))
             .then(self.offset_minutes.cmp(&other.offset_minutes))
     }
 }
@@ -112,7 +112,7 @@ impl TryFrom<&[u8]> for RawTime {
                 offset += 1;
             }
 
-            time.set_fraction(FractionalSeconds::try_from(&value[start..offset])?);
+            time.set_nanos(Nanoseconds::try_from(&value[start..offset])?);
         }
 
         if offset == len {
@@ -165,7 +165,7 @@ mod time_tests {
         assert_eq!(*time.hour, 12);
         assert_eq!(*time.mins, 21);
         assert_eq!(time.secs, Second::default());
-        assert_eq!(time.fraction, FractionalSeconds::default());
+        assert_eq!(time.nanos, Nanoseconds::default());
         assert_eq!(time.offset_minutes, OffsetMinutes::default());
     }
 
@@ -175,7 +175,7 @@ mod time_tests {
         assert_eq!(*time.hour, 1);
         assert_eq!(*time.mins, 15);
         assert_eq!(*time.secs, 23);
-        assert_eq!(time.fraction, FractionalSeconds::default());
+        assert_eq!(time.nanos, Nanoseconds::default());
         assert_eq!(time.offset_minutes, OffsetMinutes::default());
     }
 
@@ -185,7 +185,7 @@ mod time_tests {
         assert_eq!(*time.hour, 0);
         assert_eq!(*time.mins, 19);
         assert_eq!(*time.secs, 59);
-        assert_eq!(*time.fraction, 987_000_000);
+        assert_eq!(*time.nanos, 987_000_000);
         assert_eq!(time.offset_minutes, OffsetMinutes::default());
     }
 
@@ -195,7 +195,7 @@ mod time_tests {
         assert_eq!(*time.hour, 15);
         assert_eq!(*time.mins, 48);
         assert_eq!(*time.secs, 39);
-        assert_eq!(*time.fraction, 8_760_000);
+        assert_eq!(*time.nanos, 8_760_000);
         assert_eq!(time.offset_minutes, OffsetMinutes::default());
     }
 
@@ -205,7 +205,7 @@ mod time_tests {
         assert_eq!(*time.hour, 23);
         assert_eq!(*time.mins, 59);
         assert_eq!(*time.secs, 59);
-        assert_eq!(time.fraction, FractionalSeconds::default());
+        assert_eq!(time.nanos, Nanoseconds::default());
         assert_eq!(*time.offset_minutes, 12 * 60);
     }
 
@@ -215,7 +215,7 @@ mod time_tests {
         assert_eq!(*time.hour, 1);
         assert_eq!(*time.mins, 2);
         assert_eq!(*time.secs, 3);
-        assert_eq!(*time.fraction, 150_000_000);
+        assert_eq!(*time.nanos, 150_000_000);
         assert_eq!(*time.offset_minutes, 60 + 30);
     }
 
@@ -225,7 +225,7 @@ mod time_tests {
         assert_eq!(*time.hour, 12);
         assert_eq!(*time.mins, 34);
         assert_eq!(*time.secs, 56);
-        assert_eq!(time.fraction, FractionalSeconds::default());
+        assert_eq!(time.nanos, Nanoseconds::default());
         assert_eq!(*time.offset_minutes, -(3 * 60));
     }
 
@@ -235,7 +235,7 @@ mod time_tests {
         assert_eq!(*time.hour, 23);
         assert_eq!(*time.mins, 45);
         assert_eq!(*time.secs, 59);
-        assert_eq!(time.fraction, FractionalSeconds::default());
+        assert_eq!(time.nanos, Nanoseconds::default());
         assert_eq!(*time.offset_minutes, 0);
     }
 
@@ -245,7 +245,7 @@ mod time_tests {
         assert_eq!(*time.hour, 2);
         assert_eq!(*time.mins, 3);
         assert_eq!(time.secs, Second::default());
-        assert_eq!(time.fraction, FractionalSeconds::default());
+        assert_eq!(time.nanos, Nanoseconds::default());
         assert_eq!(*time.offset_minutes, 0);
     }
 
@@ -255,7 +255,7 @@ mod time_tests {
         assert_eq!(*time.hour, 9);
         assert_eq!(*time.mins, 59);
         assert_eq!(time.secs, Second::default());
-        assert_eq!(time.fraction, FractionalSeconds::default());
+        assert_eq!(time.nanos, Nanoseconds::default());
         assert_eq!(*time.offset_minutes, -((5 * 60) + 15));
     }
 

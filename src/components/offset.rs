@@ -8,11 +8,34 @@ use super::{Hour, Minute};
 #[derive(Debug, Default, Clone, Copy, Ord, PartialEq, PartialOrd, Eq)]
 pub struct OffsetMinutes(i16);
 
+impl OffsetMinutes {
+    const MIN: i16 = -((23 * 60) + 59); // -1439
+    const MAX: i16 = (23 * 60) + 59; // 1439
+}
+
 impl Deref for OffsetMinutes {
     type Target = i16;
 
     fn deref(&self) -> &Self::Target {
         &self.0
+    }
+}
+
+impl TryFrom<i16> for OffsetMinutes {
+    type Error = Error;
+
+    /// # Errors
+    /// If the provided value is not within the valid range of -1439 to 1439.
+    fn try_from(value: i16) -> Result<Self, Self::Error> {
+        if !(OffsetMinutes::MIN..=OffsetMinutes::MAX).contains(&value) {
+            return Err(Error::invalid_field_value(
+                Field::Offset,
+                OffsetMinutes::MIN as isize,
+                OffsetMinutes::MAX as isize,
+            ));
+        }
+
+        Ok(Self(value))
     }
 }
 

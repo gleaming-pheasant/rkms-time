@@ -56,6 +56,39 @@ macro_rules! two_digit_parser {
             }
         }
 
+        impl TryFrom<u8> for $structname {
+            type Error = crate::errors::Error;
+
+            fn try_from(value: u8) -> Result<Self, Self::Error> {
+                if !($min..=$max).contains(&value) {
+                    return Err(crate::errors::Error::invalid_field_value(
+                        crate::errors::Field::$component,
+                        $min as isize,
+                        $max as isize,
+                    ));
+                }
+
+                Ok(Self(value))
+            }
+        }
+
+        impl TryFrom<u32> for $structname {
+            type Error = crate::errors::Error;
+
+            fn try_from(value: u32) -> Result<Self, Self::Error> {
+                if !($min as u32..=$max as u32).contains(&value) {
+                    return Err(crate::errors::Error::invalid_field_value(
+                        crate::errors::Field::$component,
+                        $min as isize,
+                        $max as isize,
+                    ));
+                }
+
+                #[allow(clippy::cast_possible_truncation)] // guaranteed within range by above check
+                Ok(Self(value as u8))
+            }
+        }
+
         impl From<$structname> for u8 {
             fn from(value: $structname) -> Self {
                 value.0
@@ -90,8 +123,8 @@ macro_rules! two_digit_parser {
                 if !(MIN..=MAX).contains(&value) {
                     return Err(crate::errors::Error::invalid_field_value(
                         crate::errors::Field::$component,
-                        MIN as usize,
-                        MAX as usize,
+                        MIN as isize,
+                        MAX as isize,
                     ));
                 }
 
