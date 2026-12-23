@@ -329,6 +329,28 @@ impl<'de> Deserialize<'de> for RawDateTime {
 }
 
 #[cfg(feature = "oracle")]
+impl oracle::sql_type::FromSql for RawDateTime {
+    fn from_sql(val: &oracle::SqlValue<'_>) -> oracle::Result<Self> {
+        let ts = val.get::<oracle::sql_type::Timestamp>()?;
+        Self::try_from(ts).map_err(|e| oracle::Error::new(oracle::ErrorKind::Other, e.to_string()))
+    }
+}
+
+#[cfg(feature = "oracle")]
+impl oracle::sql_type::ToSql for RawDateTime {
+    fn oratype(&self, _conn: &oracle::Connection) -> oracle::Result<oracle::sql_type::OracleType> {
+        // 9 = fractional second precision, matching `Nanoseconds`.
+        Ok(oracle::sql_type::OracleType::Timestamp(9))
+    }
+
+    fn to_sql(&self, val: &mut oracle::SqlValue) -> oracle::Result<()> {
+        let ts = oracle::sql_type::Timestamp::try_from(*self)
+            .map_err(|e| oracle::Error::new(oracle::ErrorKind::Other, e.to_string()))?;
+        val.set(&ts)
+    }
+}
+
+#[cfg(feature = "oracle")]
 impl TryFrom<oracle::sql_type::Timestamp> for RawDateTime {
     type Error = Error;
 
