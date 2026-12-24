@@ -352,7 +352,9 @@ impl oracle::sql_type::ToSql for RawDateTime {
 
 #[cfg(feature = "oracle")]
 impl oracle::sql_type::ToSqlNull for RawDateTime {
-    fn oratype_for_null(_conn: &oracle::Connection) -> oracle::Result<oracle::sql_type::OracleType> {
+    fn oratype_for_null(
+        _conn: &oracle::Connection,
+    ) -> oracle::Result<oracle::sql_type::OracleType> {
         // 9 = fractional second precision, matching `Nanoseconds`.
         Ok(oracle::sql_type::OracleType::Timestamp(9))
     }
